@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<title>Jeu des Dés</title>
+<meta name="description" content="Jeu de dés pour couples — lancez et découvrez votre défi.">
+<meta name="theme-color" content="#1a0a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jeu des Dés">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<style>
+  :root {
+    --die: clamp(76px, 27vw, 118px);
+    --half: calc(var(--die) / 2);
+    --radius: 18px;
+    --pink: #ff9ebf;
+    --violet: #c084fc;
+    --gold: #ffd700;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body { height: 100%; }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: linear-gradient(160deg, #1a0a2e 0%, #2d1b4e 50%, #16081f 100%);
+    background-attachment: fixed;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    color: #fff;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ---------- particules ---------- */
+  .particles { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .particle {
+    position: absolute; bottom: -10px;
+    border-radius: 50%;
+    animation: float linear infinite;
+    will-change: transform, opacity;
+  }
+  @keyframes float {
+    0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { transform: translateY(-110vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* ---------- structure ---------- */
+  .app {
+    position: relative; z-index: 1;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex; flex-direction: column;
+    padding: calc(var(--safe-t) + 0.6rem) 1rem calc(var(--safe-b) + 0.8rem);
+    max-width: 620px; margin: 0 auto;
+  }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+
+  h1 {
+    font-size: clamp(1.3rem, 6vw, 1.9rem);
+    background: linear-gradient(90deg, var(--pink), var(--violet), var(--pink));
+    background-size: 200%;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    animation: shimmer 4s linear infinite;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  @keyframes shimmer { to { background-position: 200%; } }
+
+  .icon-btn {
+    width: 42px; height: 42px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.06);
+    color: #fff; font-size: 1.1rem; cursor: pointer;
+    transition: background .2s, transform .1s;
+  }
+  .icon-btn:active { transform: scale(.92); background: rgba(255,255,255,.14); }
+
+  /* ---------- sélecteur de niveau ---------- */
+  .levels {
+    display: flex; gap: .35rem; justify-content: center;
+    width: -moz-max-content; width: max-content; max-width: 100%;
+    background: rgba(0,0,0,.28);
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 50px; padding: .28rem;
+    margin: .9rem auto 0;
+  }
+  .level {
+    border: none; background: transparent; color: rgba(255,255,255,.55);
+    font-family: inherit; font-size: .82rem; letter-spacing: 1px;
+    padding: .45rem 1.05rem; border-radius: 50px; cursor: pointer;
+    transition: all .25s;
+  }
+  .level.active {
+    background: linear-gradient(135deg, #c0398a, #7b2d8b);
+    color: #fff; box-shadow: 0 2px 12px rgba(192,57,138,.45);
+  }
+
+  /* ---------- dés ---------- */
+  .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+
+  .dice-area {
+    display: flex; gap: clamp(1.2rem, 8vw, 3rem);
+    justify-content: center; align-items: flex-start;
+  }
+  .dice-wrapper { display: flex; flex-direction: column; align-items: center; gap: .7rem; }
+  .dice-label {
+    font-size: .7rem; letter-spacing: 2px; text-transform: uppercase;
+    color: rgba(255,255,255,.45);
+  }
+  .dice-scene { width: var(--die); height: var(--die); perspective: 800px; }
+  .dice {
+    width: 100%; height: 100%;
+    position: relative; transform-style: preserve-3d;
+    transition: transform 1.15s cubic-bezier(.22,.72,.28,1);
+    will-change: transform;
+  }
+  .face {
+    position: absolute; inset: 0;
+    border-radius: var(--radius);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-size: clamp(.56rem, 2.7vw, .8rem);
+    font-weight: bold; text-align: center;
+    padding: 6px; line-height: 1.15;
+    -webkit-backface-visibility: hidden; backface-visibility: hidden;
+    border: 2px solid rgba(255,255,255,.15);
+    box-shadow: inset 0 0 22px rgba(0,0,0,.35);
+    overflow: hidden;
+  }
+  .d1 .face { background: linear-gradient(135deg, rgba(180,60,120,.94), rgba(110,25,75,.94)); color: #ffe0f0; }
+  .d2 .face { background: linear-gradient(135deg, rgba(80,40,160,.94), rgba(45,18,105,.94)); color: #e0d0ff; }
+  .face.joker { background: linear-gradient(135deg, rgba(205,155,0,.95), rgba(145,95,0,.95)); color: #fff8d0; }
+
+  .face-1 { transform: rotateY(  0deg) translateZ(var(--half)); }
+  .face-2 { transform: rotateY( 90deg) translateZ(var(--half)); }
+  .face-3 { transform: rotateY(180deg) translateZ(var(--half)); }
+  .face-4 { transform: rotateY(270deg) translateZ(var(--half)); }
+  .face-5 { transform: rotateX( 90deg) translateZ(var(--half)); }
+  .face-6 { transform: rotateX(-90deg) translateZ(var(--half)); }
+
+  .face-number { font-size: clamp(1rem, 5vw, 1.5rem); margin-bottom: 3px; }
+
+  /* ---------- résultat ---------- */
+  .result-box { min-height: 132px; display: grid; place-items: center; padding: 0 .2rem; }
+  .result-card {
+    width: 100%;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 22px; padding: 1.15rem 1rem;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    opacity: 0; transform: translateY(16px) scale(.97);
+    transition: opacity .45s ease, transform .45s ease;
+    text-align: center;
+  }
+  .result-card.show { opacity: 1; transform: none; }
+  .result-card.joker-result { border-color: rgba(255,210,0,.4); background: rgba(200,150,0,.12); }
+
+  .result-parts { display: flex; gap: .6rem; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .result-chip {
+    display: inline-block; padding: .38rem 1rem; border-radius: 50px;
+    font-size: clamp(.9rem, 4vw, 1.05rem); font-weight: bold;
+  }
+  .chip-action { background: rgba(200,100,160,.3); border: 1px solid rgba(200,100,160,.5); color: #ffb8d8; }
+  .chip-zone   { background: rgba(100,60,200,.32); border: 1px solid rgba(100,60,200,.55); color: #d8b8ff; }
+  .chip-joker  { background: rgba(200,150,0,.28); border: 1px solid rgba(200,150,0,.5); color: var(--gold); }
+  .plus-sign { color: rgba(255,255,255,.4); font-size: 1rem; }
+  .joker-title {
+    font-size: 1.4rem; font-weight: bold;
+    background: linear-gradient(90deg, #ffd700, #ffaa00);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+  .joker-desc { font-size: .82rem; color: rgba(255,220,140,.75); margin-top: .45rem; font-style: italic; }
+  .hint { color: rgba(255,255,255,.35); font-size: .85rem; font-style: italic; }
+
+  /* ---------- bouton ---------- */
+  .roll-btn {
+    display: block; width: 100%; max-width: 340px; margin: 0 auto;
+    background: linear-gradient(135deg, #c0398a, #7b2d8b);
+    border: none; border-radius: 50px;
+    padding: 1.05rem 1.5rem;
+    font-family: inherit; font-size: 1.05rem; color: #fff;
+    letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+    box-shadow: 0 6px 24px rgba(192,57,138,.42);
+    transition: transform .12s, box-shadow .2s, opacity .2s;
+  }
+  .roll-btn:active { transform: scale(.97); }
+  .roll-btn:disabled { opacity: .45; }
+
+  footer {
+    margin-top: .9rem; text-align: center;
+    font-size: .75rem; letter-spacing: 1px; color: rgba(255,255,255,.3);
+  }
+  .roll-count { color: rgba(255,255,255,.55); }
+  #installBtn {
+    display: none; margin: .6rem auto 0; background: none;
+    border: 1px solid rgba(255,255,255,.2); color: rgba(255,255,255,.6);
+    border-radius: 50px; padding: .4rem 1rem; font-family: inherit;
+    font-size: .75rem; cursor: pointer;
+  }
+
+  /* ---------- modale ---------- */
+  .sheet-bg {
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(8,3,16,.72);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+  }
+  .sheet-bg.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    max-height: 88dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: linear-gradient(180deg, #2a1244, #1a0a2e);
+    border-top: 1px solid rgba(255,255,255,.15);
+    border-radius: 26px 26px 0 0;
+    padding: 1.1rem 1.1rem calc(var(--safe-b) + 1.6rem);
+    transform: translateY(100%); transition: transform .32s cubic-bezier(.25,.9,.3,1);
+    max-width: 620px; margin: 0 auto;
+  }
+  .sheet-bg.open .sheet { transform: none; }
+  .grabber { width: 42px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.25); margin: 0 auto .9rem; }
+  .sheet h2 { font-size: 1.1rem; margin-bottom: .2rem; }
+  .sheet h3 {
+    font-size: .72rem; text-transform: uppercase; letter-spacing: 2px;
+    color: rgba(255,255,255,.42); margin: 1.3rem 0 .55rem;
+  }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: .8rem; padding: .62rem 0;
+    border-bottom: 1px solid rgba(255,255,255,.07);
+    font-size: .93rem;
+  }
+  .row:last-child { border-bottom: none; }
+  .row small { display: block; color: rgba(255,255,255,.4); font-size: .74rem; margin-top: .12rem; }
+
+  .switch { position: relative; width: 48px; height: 28px; flex: none; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .slider {
+    position: absolute; inset: 0; border-radius: 30px;
+    background: rgba(255,255,255,.16); transition: background .22s; pointer-events: none;
+  }
+  .slider::before {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 22px; height: 22px; border-radius: 50%; background: #fff;
+    transition: transform .22s;
+  }
+  .switch input:checked + .slider { background: linear-gradient(135deg, #c0398a, #7b2d8b); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+
+  .editor { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .editor-col > label {
+    display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: 1.5px;
+    color: rgba(255,255,255,.42); margin-bottom: .45rem;
+  }
+  .editor input {
+    width: 100%; margin-bottom: .45rem;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 12px; padding: .6rem .7rem;
+    color: #fff; font-family: inherit; font-size: .88rem;
+    -webkit-user-select: text; user-select: text;
+  }
+  .editor input:focus { outline: none; border-color: rgba(255,158,191,.65); background: rgba(255,255,255,.11); }
+
+  .btn-ghost {
+    width: 100%; margin-top: .9rem;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18);
+    color: rgba(255,255,255,.8); border-radius: 14px; padding: .78rem;
+    font-family: inherit; font-size: .88rem; cursor: pointer;
+  }
+  .btn-ghost:active { background: rgba(255,255,255,.13); }
+  .btn-primary {
+    width: 100%; margin-top: .6rem;
+    background: linear-gradient(135deg, #c0398a, #7b2d8b); border: none;
+    color: #fff; border-radius: 14px; padding: .85rem;
+    font-family: inherit; font-size: .95rem; letter-spacing: 1px; cursor: pointer;
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(var(--safe-b) + 132px);
+    transform: translate(-50%, 14px); z-index: 40;
+    background: rgba(30,12,50,.95); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 50px; padding: .55rem 1.15rem; font-size: .82rem;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .particle { display: none; }
+    .dice { transition-duration: .4s; }
+    h1 { animation: none; }
+  }
+  @media (max-height: 620px) {
+    .result-box { min-height: 108px; }
+    .dice-label { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="particles" id="particles" aria-hidden="true"></div>
+
+<div class="app">
+  <header>
+    <span style="width:42px"></span>
+    <h1>✨ Jeu des Dés ✨</h1>
+    <button class="icon-btn" id="openSettings" aria-label="Réglages">⚙️</button>
+  </header>
+
+  <div class="levels" id="levels">
+    <button class="level" data-level="doux">Doux</button>
+    <button class="level" data-level="moyen">Moyen</button>
+    <button class="level" data-level="intense">Intense</button>
+  </div>
+
+  <div class="stage">
+    <div class="dice-area">
+      <div class="dice-wrapper">
+        <div class="dice-label">Zone</div>
+        <div class="dice-scene"><div class="dice d1" id="dice1"></div></div>
+      </div>
+      <div class="dice-wrapper">
+        <div class="dice-label">Action</div>
+        <div class="dice-scene"><div class="dice d2" id="dice2"></div></div>
+      </div>
+    </div>
+
+    <div class="result-box">
+      <div class="result-card show" id="resultCard">
+        <div class="result-parts" id="resultParts">
+          <span class="hint">Lancez les dés pour commencer…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class="roll-btn" id="rollBtn">🎲 Lancer les dés</button>
+  <button id="installBtn">📲 Installer l'application</button>
+
+  <footer>Lancer <span class="roll-count" id="rollCount">0</span></footer>
+</div>
+
+<!-- Réglages -->
+<div class="sheet-bg" id="sheetBg">
+  <div class="sheet" id="sheet" role="dialog" aria-label="Réglages">
+    <div class="grabber"></div>
+    <h2>Réglages</h2>
+
+    <h3>Sensations</h3>
+    <div class="row">
+      <div>Vibration<small>Retour haptique au lancer</small></div>
+      <label class="switch"><input type="checkbox" id="optVibrate"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <div>Sons<small>Bruit de dés et carillon</small></div>
+      <label class="switch"><input type="checkbox" id="optSound"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <div>Secouer pour lancer<small>Agitez le téléphone</small></div>
+      <label class="switch"><input type="checkbox" id="optShake"><span class="slider"></span></label>
+    </div>
+
+    <h3>Éditeur de faces — <span id="editorLevelName">Moyen</span></h3>
+    <div class="editor">
+      <div class="editor-col">
+        <label>Zones</label>
+        <input type="text" data-kind="zones" data-i="0" maxlength="22" placeholder="Zone 1">
+        <input type="text" data-kind="zones" data-i="1" maxlength="22" placeholder="Zone 2">
+        <input type="text" data-kind="zones" data-i="2" maxlength="22" placeholder="Zone 3">
+        <input type="text" data-kind="zones" data-i="3" maxlength="22" placeholder="Zone 4">
+        <input type="text" data-kind="zones" data-i="4" maxlength="22" placeholder="Zone 5">
+      </div>
+      <div class="editor-col">
+        <label>Actions</label>
+        <input type="text" data-kind="actions" maxlength="26" data-i="0" maxlength="22" placeholder="Action 1">
+        <input type="text" data-kind="actions" maxlength="26" data-i="1" maxlength="22" placeholder="Action 2">
+        <input type="text" data-kind="actions" maxlength="26" data-i="2" maxlength="22" placeholder="Action 3">
+        <input type="text" data-kind="actions" maxlength="26" data-i="3" maxlength="22" placeholder="Action 4">
+        <input type="text" data-kind="actions" maxlength="26" data-i="4" maxlength="22" placeholder="Action 5">
+      </div>
+    </div>
+    <p style="font-size:.75rem;color:rgba(255,255,255,.35);margin-top:.5rem">
+      La 6ᵉ face reste toujours le 🃏 Joker.
+    </p>
+
+    <button class="btn-primary" id="saveFaces">Enregistrer</button>
+    <button class="btn-ghost" id="resetFaces">Restaurer les faces par défaut</button>
+    <button class="btn-ghost" id="closeSettings">Fermer</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= Données ================= */
+  const DEFAULTS = {
+    doux: {
+      name: 'Doux',
+      zones:   ['Main', 'Cou', 'Oreille', 'Dos', 'Cheveux'],
+      actions: ['Caresser', 'Souffler', 'Embrasser', 'Masser', 'Chuchoter']
+    },
+    moyen: {
+      name: 'Moyen',
+      zones:   ['Fesses', 'Poitrine', 'Pieds', 'Sexe', 'Cou'],
+      actions: ['Souffler', 'Lécher', 'Mordiller', 'Embrasser', 'Masser']
+    },
+    intense: {
+      name: 'Intense',
+      zones:   ['Intérieur des cuisses', 'Poitrine', 'Sexe', 'Nuque', 'Ventre'],
+      actions: ['Lécher', 'Mordiller', 'Masser lentement', 'Embrasser longuement', 'Effleurer les yeux fermés']
+    }
+  };
+
+  const STORE = 'jeu-des-des:v1';
+  const state = {
+    level: 'moyen',
+    vibrate: true,
+    sound: true,
+    shake: false,
+    sets: JSON.parse(JSON.stringify(DEFAULTS))
+  };
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (s.level && DEFAULTS[s.level]) state.level = s.level;
+      ['vibrate', 'sound', 'shake'].forEach(k => { if (typeof s[k] === 'boolean') state[k] = s[k]; });
+      if (s.sets) {
+        Object.keys(DEFAULTS).forEach(lv => {
+          if (!s.sets[lv]) return;
+          ['zones', 'actions'].forEach(kind => {
+            const arr = s.sets[lv][kind];
+            if (Array.isArray(arr)) {
+              for (let i = 0; i < 5; i++) {
+                if (typeof arr[i] === 'string' && arr[i].trim()) state.sets[lv][kind][i] = arr[i].trim();
+              }
+            }
+          });
+        });
+      }
+    } catch (e) { /* stockage indisponible */ }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({
+        level: state.level, vibrate: state.vibrate, sound: state.sound, shake: state.shake, sets: state.sets
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
+  const $ = id => document.getElementById(id);
+  const current = () => state.sets[state.level];
+
+  /* ================= Particules ================= */
+  (function particles() {
+    const el = $('particles');
+    const n = window.matchMedia('(max-width: 480px)').matches ? 16 : 26;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const size = 2 + Math.random() * 5;
+      p.style.left = Math.random() * 100 + '%';
+      p.style.width = p.style.height = size + 'px';
+      p.style.animationDuration = (9 + Math.random() * 14) + 's';
+      p.style.animationDelay = (-Math.random() * 20) + 's';
+      p.style.background = 'rgba(' + (Math.random() > 0.5 ? '255,150,200' : '180,130,255') + ',' + (0.2 + Math.random() * 0.3) + ')';
+      el.appendChild(p);
+    }
+  })();
+
+  /* ================= Rendu des dés ================= */
+  const dice1 = $('dice1'), dice2 = $('dice2');
+
+  function renderFaces() {
+    const set = current();
+    const build = (el, list, kind) => {
+      el.innerHTML = '';
+      for (let f = 1; f <= 6; f++) {
+        const face = document.createElement('div');
+        face.className = 'face face-' + f + (f === 6 ? ' joker' : '');
+        const num = document.createElement('span');
+        num.className = 'face-number';
+        num.textContent = f === 6 ? '🃏' : String(f);
+        const lbl = document.createElement('span');
+        lbl.textContent = f === 6 ? 'Joker' : list[f - 1];
+        face.appendChild(num); face.appendChild(lbl);
+        el.appendChild(face);
+      }
+      el.dataset.kind = kind;
+    };
+    build(dice1, set.zones, 'zones');
+    build(dice2, set.actions, 'actions');
+  }
+
+  const FACE_ROT = {
+    1: { x: 0,   y: 0    },
+    2: { x: 0,   y: -90  },
+    3: { x: 0,   y: 180  },
+    4: { x: 0,   y: 90   },
+    5: { x: -90, y: 0    },
+    6: { x: 90,  y: 0    }
+  };
+  const turns = { d1: { x: 0, y: 0 }, d2: { x: 0, y: 0 } };
+
+  function spin(el, key, face) {
+    const t = turns[key];
+    t.x += 360 * (2 + Math.floor(Math.random() * 3));
+    t.y += 360 * (2 + Math.floor(Math.random() * 3));
+    const r = FACE_ROT[face];
+    el.style.transform = 'rotateX(' + (t.x + r.x) + 'deg) rotateY(' + (t.y + r.y) + 'deg)';
+  }
+
+  /* ================= Son ================= */
+  let audioCtx = null;
+  function ctx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function rollSound() {
+    if (!state.sound) return;
+    const c = ctx(); if (!c) return;
+    for (let i = 0; i < 7; i++) {
+      const t = c.currentTime + i * 0.085 + Math.random() * 0.03;
+      const dur = 0.06;
+      const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * (1 - j / data.length);
+      const src = c.createBufferSource(); src.buffer = buf;
+      const flt = c.createBiquadFilter(); flt.type = 'bandpass';
+      flt.frequency.value = 900 + Math.random() * 1600; flt.Q.value = 1.2;
+      const g = c.createGain(); g.gain.value = 0.16 * (1 - i / 9);
+      src.connect(flt).connect(g).connect(c.destination);
+      src.start(t);
+    }
+  }
+  function chime(joker) {
+    if (!state.sound) return;
+    const c = ctx(); if (!c) return;
+    const notes = joker ? [659.25, 830.61, 987.77] : [523.25, 659.25];
+    notes.forEach((f, i) => {
+      const t = c.currentTime + i * 0.09;
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      o.connect(g).connect(c.destination);
+      o.start(t); o.stop(t + 0.7);
+    });
+  }
+  function buzz(pattern) {
+    if (state.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
+
+  /* ================= Lancer ================= */
+  let rolling = false, rollCount = 0;
+  const card = $('resultCard'), parts = $('resultParts'), rollBtn = $('rollBtn');
+
+  function roll() {
+    if (rolling) return;
+    rolling = true;
+    rollBtn.disabled = true;
+    card.classList.remove('show', 'joker-result');
+
+    const r1 = 1 + Math.floor(Math.random() * 6);
+    const r2 = 1 + Math.floor(Math.random() * 6);
+
+    spin(dice1, 'd1', r1);
+    spin(dice2, 'd2', r2);
+    rollSound();
+    buzz([18, 55, 18, 55, 26]);
+
+    rollCount++;
+    $('rollCount').textContent = rollCount;
+
+    setTimeout(function () {
+      showResult(r1, r2);
+      rollBtn.disabled = false;
+      rolling = false;
+    }, 1180);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function showResult(r1, r2) {
+    const set = current();
+    const zoneJ = r1 === 6, actJ = r2 === 6;
+    const zone = zoneJ ? null : set.zones[r1 - 1];
+    const action = actJ ? null : set.actions[r2 - 1];
+
+    if (zoneJ && actJ) {
+      card.classList.add('joker-result');
+      parts.innerHTML =
+        '<div><div style="font-size:1.8rem;margin-bottom:.35rem">🃏✨🃏</div>' +
+        '<div class="joker-title">Double Joker !</div>' +
+        '<div class="joker-desc">Inventez ensemble votre propre défi…</div></div>';
+    } else if (zoneJ) {
+      card.classList.add('joker-result');
+      parts.innerHTML =
+        '<div><span class="result-chip chip-action">' + esc(action) + '</span>' +
+        '<div style="margin:.45rem 0;font-size:1.2rem;color:rgba(255,255,255,.4)">+</div>' +
+        '<span class="result-chip chip-joker">🃏 Zone au choix</span>' +
+        '<div class="joker-desc">Choisissez la zone où appliquer l\'action</div></div>';
+    } else if (actJ) {
+      card.classList.add('joker-result');
+      parts.innerHTML =
+        '<div><span class="result-chip chip-zone">' + esc(zone) + '</span>' +
+        '<div style="margin:.45rem 0;font-size:1.2rem;color:rgba(255,255,255,.4)">+</div>' +
+        '<span class="result-chip chip-joker">🃏 Action au choix</span>' +
+        '<div class="joker-desc">Choisissez l\'action à pratiquer sur la zone</div></div>';
+    } else {
+      parts.innerHTML =
+        '<span class="result-chip chip-action">' + esc(action) + '</span>' +
+        '<span class="plus-sign">sur</span>' +
+        '<span class="result-chip chip-zone">' + esc(zone) + '</span>';
+    }
+
+    requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('show')));
+    chime(zoneJ || actJ);
+    buzz(zoneJ && actJ ? [40, 60, 40, 60, 90] : 45);
+  }
+
+  rollBtn.addEventListener('click', roll);
+
+  /* ================= Niveaux ================= */
+  function paintLevels() {
+    document.querySelectorAll('.level').forEach(b => {
+      b.classList.toggle('active', b.dataset.level === state.level);
+    });
+    $('editorLevelName').textContent = DEFAULTS[state.level].name;
+  }
+  document.querySelectorAll('.level').forEach(b => {
+    b.addEventListener('click', () => {
+      if (state.level === b.dataset.level) return;
+      state.level = b.dataset.level;
+      paintLevels(); renderFaces(); fillEditor(); save();
+      buzz(12);
+      parts.innerHTML = '<span class="hint">Niveau ' + esc(DEFAULTS[state.level].name) + ' — à vous de jouer…</span>';
+      card.classList.remove('joker-result');
+      card.classList.add('show');
+    });
+  });
+
+  /* ================= Réglages / éditeur ================= */
+  const sheetBg = $('sheetBg');
+  function openSheet() { fillEditor(); sheetBg.classList.add('open'); }
+  function closeSheet() { sheetBg.classList.remove('open'); }
+  $('openSettings').addEventListener('click', openSheet);
+  $('closeSettings').addEventListener('click', closeSheet);
+  sheetBg.addEventListener('click', e => { if (e.target === sheetBg) closeSheet(); });
+
+  function fillEditor() {
+    const set = current();
+    document.querySelectorAll('.editor input').forEach(inp => {
+      inp.value = set[inp.dataset.kind][+inp.dataset.i];
+    });
+  }
+  $('saveFaces').addEventListener('click', () => {
+    const set = current();
+    document.querySelectorAll('.editor input').forEach(inp => {
+      const v = inp.value.trim();
+      if (v) set[inp.dataset.kind][+inp.dataset.i] = v;
+    });
+    save(); renderFaces(); fillEditor(); buzz(20);
+    toast('Faces enregistrées ✓'); closeSheet();
+  });
+  $('resetFaces').addEventListener('click', () => {
+    state.sets[state.level] = JSON.parse(JSON.stringify(DEFAULTS[state.level]));
+    save(); renderFaces(); fillEditor(); toast('Faces par défaut restaurées');
+  });
+
+  const optVibrate = $('optVibrate'), optSound = $('optSound'), optShake = $('optShake');
+  function paintOptions() {
+    optVibrate.checked = state.vibrate;
+    optSound.checked = state.sound;
+    optShake.checked = state.shake;
+  }
+  optVibrate.addEventListener('change', () => { state.vibrate = optVibrate.checked; save(); buzz(25); });
+  optSound.addEventListener('change', () => { state.sound = optSound.checked; save(); if (state.sound) chime(false); });
+  optShake.addEventListener('change', async () => {
+    if (optShake.checked) {
+      const ok = await enableShake();
+      state.shake = ok;
+      optShake.checked = ok;
+      if (!ok) toast('Capteur de mouvement indisponible');
+    } else {
+      state.shake = false;
+    }
+    save();
+  });
+
+  /* ================= Secousse ================= */
+  let shakeBound = false, lastShake = 0, last = { x: 0, y: 0, z: 0 };
+  function onMotion(e) {
+    if (!state.shake) return;
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x === null) return;
+    const dx = Math.abs(a.x - last.x), dy = Math.abs(a.y - last.y), dz = Math.abs(a.z - last.z);
+    last = { x: a.x, y: a.y, z: a.z };
+    const now = Date.now();
+    if (dx + dy + dz > 34 && now - lastShake > 1400) {
+      lastShake = now;
+      roll();
+    }
+  }
+  async function enableShake() {
+    if (typeof DeviceMotionEvent === 'undefined') return false;
+    try {
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res !== 'granted') return false;
+      }
+    } catch (e) { return false; }
+    if (!shakeBound) { window.addEventListener('devicemotion', onMotion, { passive: true }); shakeBound = true; }
+    return true;
+  }
+
+  /* ================= Toast ================= */
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+  }
+
+  /* ================= Installation PWA ================= */
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    $('installBtn').style.display = 'block';
+  });
+  $('installBtn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    $('installBtn').style.display = 'none';
+  });
+
+  /* ================= Init ================= */
+  load();
+  paintLevels();
+  paintOptions();
+  renderFaces();
+  // iOS exige un geste utilisateur pour l'accès aux capteurs :
+  // on garde la préférence et on (re)demande à la première interaction.
+  if (state.shake) {
+    const needsGesture = typeof DeviceMotionEvent !== 'undefined'
+      && typeof DeviceMotionEvent.requestPermission === 'function';
+    if (needsGesture) {
+      document.addEventListener('pointerdown', function once() {
+        enableShake().then(ok => { state.shake = ok; paintOptions(); save(); });
+      }, { once: true });
+    } else {
+      enableShake().then(ok => { state.shake = ok; paintOptions(); });
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    if (sheetBg.classList.contains('open')) return;
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].indexOf(ae.tagName) !== -1) return;
+    e.preventDefault(); roll();
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
